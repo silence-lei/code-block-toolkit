@@ -386,3 +386,10 @@
   gap: 8px;
   margin-top: 8px;
 }
+
+.cbt-clipboard-helper {
+  position: fixed;
+  top: -9999px;
+  opacity: 0;
+  pointer-events: none;
+}

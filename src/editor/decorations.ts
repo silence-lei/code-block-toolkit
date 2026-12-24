@@ -60,17 +60,15 @@ async function writeClipboard(text: string): Promise<boolean> {
 	}
 
 	try {
-		const textarea = createEl('textarea') as HTMLTextAreaElement;
+		const textarea = createEl('textarea');
 		textarea.value = text;
 		textarea.readOnly = true;
-		textarea.style.position = 'fixed';
-		textarea.style.top = '-9999px';
-		textarea.style.opacity = '0';
-		document.body.appendChild(textarea);
+		textarea.addClass('cbt-clipboard-helper');
+		activeDocument.body.appendChild(textarea);
 		let copied = false;
 		try {
 			textarea.select();
-			copied = document.execCommand('copy');
+			copied = activeDocument.execCommand('copy');
 		} finally {
 			textarea.remove();
 		}
@@ -86,7 +84,7 @@ class LineNumberWidget extends WidgetType {
 	}
 
 	toDOM(): HTMLElement {
-		const element = createEl('span');
+		const element = createSpan();
 		element.className = 'cbt-line-number';
 		element.textContent = String(this.lineNum);
 		element.contentEditable = 'false';
@@ -101,7 +99,7 @@ class LineNumberWidget extends WidgetType {
 /** Forces a visible gap after an expanded code block. */
 class BlockSpacerWidget extends WidgetType {
 	toDOM(): HTMLElement {
-		const element = createEl('div');
+		const element = createDiv();
 		element.className = 'cbt-block-spacer';
 		return element;
 	}
@@ -134,15 +132,15 @@ class HeaderWidget extends WidgetType {
 	}
 
 	toDOM(view: EditorView): HTMLElement {
-		const wrap = createEl('span');
+		const wrap = createSpan();
 		wrap.className = 'cbt-header-wrap'
 			+ (this.clickToEdit && this.enableFolding ? ' is-editable' : '');
 
 		if (this.enableFolding) {
-			const indicator = createEl('span');
+			const indicator = createSpan();
 			indicator.className = 'cbt-fold-indicator' + (this.isFolded ? ' is-folded' : '');
 			indicator.contentEditable = 'false';
-			const arrow = createEl('span');
+			const arrow = createSpan();
 			arrow.className = 'cbt-fold-arrow';
 			indicator.appendChild(arrow);
 			wrap.appendChild(indicator);
@@ -158,7 +156,7 @@ class HeaderWidget extends WidgetType {
 		}
 
 		if (this.isFolded && this.enableFolding) {
-			const label = createEl('span');
+			const label = createSpan();
 			label.className = 'cbt-lang-label';
 			label.textContent = this.language || 'text';
 			label.contentEditable = 'false';
@@ -181,7 +179,7 @@ class HeaderWidget extends WidgetType {
 				view.dispatch({ selection: { anchor: cursor, head: cursor } });
 			});
 
-			const summary = createEl('span');
+			const summary = createSpan();
 			summary.className = 'cbt-fold-summary';
 			summary.textContent = foldSummary(this.lineCount);
 			summary.contentEditable = 'false';
@@ -189,14 +187,14 @@ class HeaderWidget extends WidgetType {
 		}
 
 		if (this.showCopyButton) {
-			const button = createEl('span');
+			const button = createSpan();
 			button.className = 'cbt-copy-btn';
 			button.setAttribute('aria-label', t('copyButtonAria'));
 			button.contentEditable = 'false';
-			const copyIcon = createEl('span');
+			const copyIcon = createSpan();
 			copyIcon.className = 'cbt-copy-icon';
 			button.appendChild(copyIcon);
-			const checkIcon = createEl('span');
+			const checkIcon = createSpan();
 			checkIcon.className = 'cbt-check-icon';
 			button.appendChild(checkIcon);
 			wrap.appendChild(button);

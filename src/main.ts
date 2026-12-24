@@ -23,16 +23,16 @@ const LEGACY_SETTING_KEYS: Record<string, keyof CodeBlockToolkitSettings> = {
 	selectAllShortcut: 'smartSelectHotkey',
 };
 
-function migrateLegacySettings(stored: Record<string, unknown> | null): Partial<CodeBlockToolkitSettings> {
+function migrateLegacySettings(stored: Record<string, unknown> | null): Record<string, unknown> {
 	if (!stored) return {};
 	const migrated: Record<string, unknown> = { ...stored };
 	for (const [legacy, current] of Object.entries(LEGACY_SETTING_KEYS)) {
 		if (!(current in migrated) && legacy in migrated) migrated[current] = migrated[legacy];
 	}
-	for (const legacy of [...Object.keys(LEGACY_SETTING_KEYS), 'customLanguageIcons']) {
+	for (const legacy of [...Object.keys(LEGACY_SETTING_KEYS), 'customLanguageIcons', 'languageUsage']) {
 		delete migrated[legacy];
 	}
-	return migrated as Partial<CodeBlockToolkitSettings>;
+	return migrated;
 }
 
 export default class CodeBlockToolkitPlugin extends Plugin {
