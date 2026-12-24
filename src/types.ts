@@ -7,6 +7,8 @@ export interface CustomLanguage {
 	abbreviation?: string;
 }
 
+export type CopyMode = 'code' | 'with-fences';
+
 export interface CodeBlockToolkitSettings {
 	showAllLanguagesByDefault: boolean;
 	enableSmartSelect: boolean;
@@ -15,6 +17,7 @@ export interface CodeBlockToolkitSettings {
 	enableCodeFolding: boolean;
 	smartSelectHotkey: string;
 	clickToEditLanguage: boolean;
+	copyMode: CopyMode;
 	customLanguages: CustomLanguage[];
 }
 
@@ -22,16 +25,24 @@ export interface CodeBlockToolkitSettings {
 export interface CodeBlockInfo {
 	/** Offset of the opening fence line start. */
 	from: number;
-	/** Offset of the closing fence line end. */
+	/** Offset of the closing fence line end (or document end when unclosed). */
 	to: number;
 	startFenceLine: number;
+	/** Last line covered by the block (the closing fence, or the last document line). */
 	endFenceLine: number;
 	/** Inclusive start of the code content (first line after the opening fence). */
 	contentFrom: number;
 	/** Exclusive end of the code content (start of the closing fence line, minus the newline). */
 	contentTo: number;
+	/** First whitespace-delimited token of the info string. */
 	language: string;
+	/** Full trimmed info string of the opening fence. */
+	rawInfo: string;
+	/** Optional title parsed from `title="..."` / `filename="..."`. */
+	title: string | null;
 	indent: number;
+	/** False when the opening fence has no matching closing fence in the document. */
+	closed: boolean;
 }
 
 export interface FenceInfo {

@@ -1,7 +1,8 @@
 import { App, Modal, Notice, PluginSettingTab, Setting } from 'obsidian';
 import type CodeBlockToolkitPlugin from './main';
+import { normalizeHotkey } from './editor/keymap';
 import { currentLocale, t } from './i18n';
-import type { CodeBlockToolkitSettings, CustomLanguage } from './types';
+import type { CodeBlockToolkitSettings, CopyMode, CustomLanguage } from './types';
 
 export const DEFAULT_SETTINGS: CodeBlockToolkitSettings = {
 	showAllLanguagesByDefault: true,
@@ -11,10 +12,11 @@ export const DEFAULT_SETTINGS: CodeBlockToolkitSettings = {
 	enableCodeFolding: true,
 	smartSelectHotkey: 'Mod-a',
 	clickToEditLanguage: false,
+	copyMode: 'code',
 	customLanguages: [],
 };
 
-/** Obsidian-style confirmation instead of the blocking window.confirm(). */
+/** Obsidian-style confirmation instead of a blocking native dialog. */
 class ResetConfirmationModal extends Modal {
 	constructor(app: App, private readonly onConfirm: () => Promise<void>) {
 		super(app);
@@ -120,14 +122,39 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 					this.plugin.refreshExtensions();
 				}));
 
-		new Setting(containerEl)
+		const hotkeySetting = new Setting(containerEl)
 			.setName(t('settingSmartSelectHotkey'))
-			.setDesc(t('settingSmartSelectHotkeyDesc'))
-			.addText((text) => text
-				.setValue(this.plugin.settings.smartSelectHotkey)
+			.setDesc(t('settingSmartSelectHotkeyDesc'));
+		const hotkeyError = containerEl.createDiv({ cls: 'cbt-setting-error' });
+		hotkeyError.setText(t('settingSmartSelectHotkeyInvalid'));
+		hotkeyError.hide();
+		hotkeySetting.addText((text) => text
+			.setValue(this.plugin.settings.smartSelectHotkey)
+			.onChange(async (value) => {
+				const normalized = normalizeHotkey(value);
+				if (!normalized) {
+					text.inputEl.addClass('is-invalid');
+					hotkeyError.show();
+					return;
+				}
+				text.inputEl.removeClass('is-invalid');
+				hotkeyError.hide();
+				this.plugin.settings.smartSelectHotkey = normalized;
+				await this.plugin.saveSettings();
+				this.plugin.reconfigureSmartSelect();
+			}));
+
+		new Setting(containerEl)
+			.setName(t('settingCopyMode'))
+			.setDesc(t('settingCopyModeDesc'))
+			.addDropdown((dropdown) => dropdown
+				.addOption('code', t('copyModeCode'))
+				.addOption('with-fences', t('copyModeWithFences'))
+				.setValue(this.plugin.settings.copyMode)
 				.onChange(async (value) => {
-					this.plugin.settings.smartSelectHotkey = value || 'Mod-a';
+					this.plugin.settings.copyMode = value as CopyMode;
 					await this.plugin.saveSettings();
+					this.plugin.refreshExtensions();
 				}));
 
 		this.renderCustomLanguages(containerEl);
@@ -217,7 +244,7 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 			.addButton((button) => button
 				.setButtonText(t('customLangImport'))
 				.onClick(async () => {
-					const identifiers = batch.split(/[,\n]/)
+					const identifiers = batch.split(/[,，、;；\n\r]+/)
 						.map((value) => value.trim().toLowerCase())
 						.filter((value) => value.length > 0);
 					for (const value of identifiers) {
@@ -278,11 +305,11 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 								await this.plugin.saveSettings();
 								this.plugin.updateLanguageSuggestions();
 								this.display();
-								new Notice('Import successful');
-							}
-						} catch {
-							new Notice('Import failed: invalid JSON');
+							new Notice(t('importSuccess'));
 						}
+					} catch {
+						new Notice(t('importFailed'));
+					}
 					};
 					input.click();
 				}));

@@ -1,12 +1,18 @@
 import { MarkdownView, Plugin } from 'obsidian';
-import { EditorSelection } from '@codemirror/state';
+import { EditorSelection, type Compartment } from '@codemirror/state';
 import { CodeBlockToolkitSettingTab, DEFAULT_SETTINGS } from './settings';
 import { LanguageSuggest } from './suggest';
-import { createDecorationsExtension } from './editor/decorations';
-import { createSmartSelectExtension } from './editor/keymap';
+import { createDecorationsExtension, refreshDecorationsEffect } from './editor/decorations';
+import {
+	createSmartSelectBinding,
+	createSmartSelectCompartment,
+	DEFAULT_HOTKEY,
+	normalizeHotkey,
+} from './editor/keymap';
 import { createCursorGuardExtension } from './editor/cursor-guard';
 import { findCodeBlockAt } from './code-blocks';
 import { initLocale, t } from './i18n';
+import type { LanguageUsage } from './languages';
 import type { CodeBlockToolkitSettings, EditorWithCm } from './types';
 
 /** Keys written by early versions of the plugin, kept for a smooth upgrade. */
@@ -32,6 +38,8 @@ function migrateLegacySettings(stored: Record<string, unknown> | null): Partial<
 export default class CodeBlockToolkitPlugin extends Plugin {
 	settings!: CodeBlockToolkitSettings;
 	languageSuggest!: LanguageSuggest;
+	languageUsage: LanguageUsage = {};
+	private smartSelectCompartment!: Compartment;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -39,9 +47,11 @@ export default class CodeBlockToolkitPlugin extends Plugin {
 
 		this.languageSuggest = new LanguageSuggest(this);
 		this.registerEditorSuggest(this.languageSuggest);
+		const smartSelect = createSmartSelectCompartment(this);
+		this.smartSelectCompartment = smartSelect.compartment;
 		this.registerEditorExtension([
 			...createDecorationsExtension(this),
-			createSmartSelectExtension(this),
+			smartSelect.extension,
 			createCursorGuardExtension(this),
 		]);
 
@@ -68,10 +78,32 @@ export default class CodeBlockToolkitPlugin extends Plugin {
 	async loadSettings(): Promise<void> {
 		const stored = (await this.loadData()) as Record<string, unknown> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, migrateLegacySettings(stored));
+		if (!normalizeHotkey(this.settings.smartSelectHotkey)) {
+			this.settings.smartSelectHotkey = DEFAULT_HOTKEY;
+		}
+		const usage = stored?.languageUsage;
+		if (usage && typeof usage === 'object' && !Array.isArray(usage)) {
+			const clean: LanguageUsage = {};
+			for (const [key, value] of Object.entries(usage as Record<string, unknown>)) {
+				if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+					clean[key.toLowerCase()] = Math.floor(value);
+				}
+			}
+			this.languageUsage = clean;
+		}
 	}
 
 	async saveSettings(): Promise<void> {
-		await this.saveData(this.settings);
+		await this.saveData({ ...this.settings, languageUsage: this.languageUsage });
+	}
+
+	/** Persist a language selection locally so frequently used languages surface first. */
+	recordLanguageUse(identifier: string): void {
+		const key = identifier.trim().toLowerCase();
+		if (!key) return;
+		this.languageUsage[key] = (this.languageUsage[key] ?? 0) + 1;
+		this.updateLanguageSuggestions();
+		void this.saveSettings();
 	}
 
 	updateLanguageSuggestions(): void {
@@ -84,10 +116,25 @@ export default class CodeBlockToolkitPlugin extends Plugin {
 	 * instead of reaching into CodeMirror's internal DOM nodes.
 	 */
 	refreshExtensions(): void {
+		this.forEachMarkdownView((view) => {
+			view.dispatch({ effects: refreshDecorationsEffect.of() });
+		});
+	}
+
+	/** Apply a changed smart-select hotkey immediately, without restarting Obsidian. */
+	reconfigureSmartSelect(): void {
+		this.forEachMarkdownView((view) => {
+			view.dispatch({
+				effects: this.smartSelectCompartment.reconfigure(createSmartSelectBinding(this)),
+			});
+		});
+	}
+
+	private forEachMarkdownView(callback: (view: NonNullable<EditorWithCm['cm']>) => void): void {
 		this.app.workspace.iterateAllLeaves((leaf) => {
 			if (!(leaf.view instanceof MarkdownView)) return;
 			const view = (leaf.view.editor as EditorWithCm).cm;
-			view?.dispatch({});
+			if (view) callback(view);
 		});
 	}
 }

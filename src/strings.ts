@@ -31,7 +31,7 @@ export const STRINGS = {
     "customLangList": "Current custom languages",
     "customLangEmpty": "No custom languages added yet",
     "customLangBatchImport": "Batch import",
-    "customLangBatchImportDesc": "Import multiple languages separated by commas or newlines",
+    "customLangBatchImportDesc": "Import multiple languages separated by commas or newlines (supports Chinese commas)",
     "customLangBatchImportPlaceholder": "lang1, lang2, lang3...",
     "customLangImport": "Import",
     "customLangExport": "Export JSON",
@@ -46,7 +46,18 @@ export const STRINGS = {
     "cmdSelectCode": "Select code in code block",
     "delete": "Delete",
     "custom": "custom",
-    "lines": "lines"
+    "lines": "lines",
+    "editLanguageTitle": "Click to edit language",
+    "copyButtonAria": "Copy code",
+    "copySuccess": "Code copied to clipboard",
+    "copyFailed": "Copy failed: clipboard unavailable",
+    "importSuccess": "Import successful",
+    "importFailed": "Import failed: invalid JSON",
+    "settingCopyMode": "Copy mode",
+    "settingCopyModeDesc": "Choose whether the copy button copies only the code or includes the fences",
+    "copyModeCode": "Code only",
+    "copyModeWithFences": "With fences",
+    "settingSmartSelectHotkeyInvalid": "Invalid hotkey. Example: Mod-a, Ctrl-Shift-K"
   },
   "zh": {
     "settingShowAllLanguages": "默认显示全部语言",
@@ -73,7 +84,7 @@ export const STRINGS = {
     "customLangList": "当前自定义语言列表",
     "customLangEmpty": "尚未添加自定义语言",
     "customLangBatchImport": "批量导入",
-    "customLangBatchImportDesc": "使用逗号或换行分隔多个语言标识符",
+    "customLangBatchImportDesc": "使用逗号（, ， 、）、分号或换行分隔多个语言标识符",
     "customLangBatchImportPlaceholder": "lang1, lang2, lang3...",
     "customLangImport": "导入",
     "customLangExport": "导出 JSON",
@@ -88,7 +99,18 @@ export const STRINGS = {
     "cmdSelectCode": "在代码块内选择代码",
     "delete": "删除",
     "custom": "custom",
-    "lines": "行"
+    "lines": "行",
+    "editLanguageTitle": "点击编辑语言",
+    "copyButtonAria": "复制代码",
+    "copySuccess": "代码已复制到剪贴板",
+    "copyFailed": "复制失败：剪贴板不可用",
+    "importSuccess": "导入成功",
+    "importFailed": "导入失败：JSON 格式无效",
+    "settingCopyMode": "复制模式",
+    "settingCopyModeDesc": "选择复制按钮仅复制代码内容，还是连同围栏一起复制",
+    "copyModeCode": "仅代码",
+    "copyModeWithFences": "包含围栏",
+    "settingSmartSelectHotkeyInvalid": "快捷键格式无效，例如：Mod-a、Ctrl-Shift-K"
   }
 } as const;
 

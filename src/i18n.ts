@@ -6,8 +6,7 @@ let locale: Locale = 'en';
 /**
  * Resolve the UI language through public APIs only: `moment.locale()` reflects
  * the language selected in Obsidian's settings, with the browser locale as a
- * fallback. No internal globals such as `window.app` or private localStorage
- * keys are used.
+ * fallback. No internal globals or private storage keys are used.
  */
 function detectLocale(): Locale {
 	try {

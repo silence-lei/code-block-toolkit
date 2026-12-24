@@ -1,8 +1,10 @@
-import type { EditorState, Line } from '@codemirror/state';
-import type { CodeBlockInfo, FenceInfo, FenceTrigger } from './types';
+import { StateField, type EditorState, type Line } from '@codemirror/state';
+import type { CodeBlockInfo, CopyMode, FenceInfo, FenceTrigger } from './types';
 
 /** Matches an opening/closing fence line: indentation, fence characters, info string. */
 const FENCE_LINE = /^(\s*)(`{3,}|~{3,})(.*)$/;
+/** Matches `title="..."`, `filename='...'` or `title=plain` in an info string. */
+const TITLE_DIRECTIVE = /(?:^|\s)(?:title|filename)=(?:"([^"]+)"|'([^']+)'|([^\s]+))/i;
 
 export function parseFenceLine(line: Line): FenceInfo | null {
 	const match = line.text.match(FENCE_LINE);
@@ -14,6 +16,34 @@ export function parseFenceLine(line: Line): FenceInfo | null {
 	};
 }
 
+/** Split an info string into its language token and optional title directive. */
+export function parseInfoString(info: string): { language: string; title: string | null } {
+	const trimmed = info.trim();
+	if (!trimmed) return { language: '', title: null };
+
+	const separator = trimmed.search(/\s/);
+	const language = separator === -1 ? trimmed : trimmed.slice(0, separator);
+	const rest = separator === -1 ? '' : trimmed.slice(separator + 1);
+	const titleMatch = rest.match(TITLE_DIRECTIVE);
+	const title = titleMatch
+		? (titleMatch[1] ?? titleMatch[2] ?? titleMatch[3] ?? null)
+		: null;
+
+	return { language, title };
+}
+
+/**
+ * A closing fence uses the same character and at least as many fence marks as
+ * its opening fence, is not indented further, and carries no info string.
+ * Shorter fences or fences of another character are code content, not closers.
+ */
+function matchesClosingFence(info: FenceInfo, opening: FenceInfo): boolean {
+	return info.indent <= opening.indent
+		&& info.fence[0] === opening.fence[0]
+		&& info.fence.length >= opening.fence.length
+		&& info.info.length === 0;
+}
+
 /** Only top-level (unindented) fences are treated as code blocks. */
 export function isOpeningFence(line: Line): boolean {
 	const info = parseFenceLine(line);
@@ -23,14 +53,13 @@ export function isOpeningFence(line: Line): boolean {
 export function isClosingFence(line: Line, openingFence: string, indent: number): boolean {
 	const info = parseFenceLine(line);
 	if (!info) return false;
-	return info.indent <= indent
-		&& info.fence[0] === openingFence[0]
-		&& info.fence.length >= openingFence.length;
+	return matchesClosingFence(info, { indent, fence: openingFence, info: '' });
 }
 
 /**
- * Scan the whole document for fenced code blocks, pairing each opening fence
- * with the next matching top-level closing fence of the same character.
+ * Scan the document once for fenced code blocks. Each opening fence is paired
+ * with the first later fence of the same character that is at least as long and
+ * has no info string; an unclosed fence extends to the end of the document.
  */
 export function findAllCodeBlocks(state: EditorState): CodeBlockInfo[] {
 	const blocks: CodeBlockInfo[] = [];
@@ -43,68 +72,111 @@ export function findAllCodeBlocks(state: EditorState): CodeBlockInfo[] {
 		const opening = parseFenceLine(startLine);
 
 		if (opening && opening.indent === 0) {
-			const fence = opening.fence;
-			const contentFrom = startLine.to + 1;
-			let cursor = lineNo + 1;
-			let foundEnd = false;
-			let depth = 0;
-
-			while (cursor <= totalLines) {
-				const line = doc.line(cursor);
-				const info = parseFenceLine(line);
-				if (info && info.indent === 0) {
-					if (info.fence[0] === fence[0] && info.fence.length >= fence.length) {
-						if (depth === 0) {
-							foundEnd = true;
-							break;
-						}
-						depth--;
-					} else {
-						depth++;
-					}
+			let closingLineNo = -1;
+			for (let cursor = lineNo + 1; cursor <= totalLines; cursor++) {
+				const info = parseFenceLine(doc.line(cursor));
+				if (info && matchesClosingFence(info, opening)) {
+					closingLineNo = cursor;
+					break;
 				}
-				cursor++;
 			}
 
-			if (foundEnd) {
-				const endLine = doc.line(cursor);
-				const contentToLimit = endLine.from - 1;
-				blocks.push({
-					from: startLine.from,
-					to: endLine.to,
-					startFenceLine: lineNo,
-					endFenceLine: cursor,
-					contentFrom,
-					contentTo: contentFrom <= contentToLimit ? contentToLimit : contentFrom,
-					language: opening.info,
-					indent: opening.indent,
-				});
-				lineNo = cursor + 1;
-				continue;
-			}
+			const closed = closingLineNo !== -1;
+			const endLineNo = closed ? closingLineNo : totalLines;
+			const endLine = doc.line(endLineNo);
+			const contentFrom = Math.min(startLine.to + 1, doc.length);
+			const contentToLimit = closed ? endLine.from - 1 : endLine.to;
+			const contentTo = Math.max(contentFrom, contentToLimit);
+			const { language, title } = parseInfoString(opening.info);
+
+			blocks.push({
+				from: startLine.from,
+				to: endLine.to,
+				startFenceLine: lineNo,
+				endFenceLine: endLineNo,
+				contentFrom,
+				contentTo,
+				language,
+				rawInfo: opening.info,
+				title,
+				indent: opening.indent,
+				closed,
+			});
+
+			lineNo = closed ? closingLineNo + 1 : totalLines + 1;
+			continue;
 		}
 		lineNo++;
 	}
 	return blocks;
 }
 
+/**
+ * Cached code-block ranges for the current document. Recomputed only when the
+ * document changes; every other consumer reads the cached array instead of
+ * rescanning the document on each transaction or widget update.
+ */
+export const codeBlockField = StateField.define<CodeBlockInfo[]>({
+	create: (state) => findAllCodeBlocks(state),
+	update: (value, transaction) =>
+		transaction.docChanged ? findAllCodeBlocks(transaction.state) : value,
+});
+
+export function getCodeBlocks(state: EditorState): CodeBlockInfo[] {
+	return state.field(codeBlockField, false) ?? findAllCodeBlocks(state);
+}
+
+/** Binary search for the block containing `pos` (ranges are sorted and disjoint). */
 export function findCodeBlockAt(state: EditorState, pos: number): CodeBlockInfo | null {
-	for (const block of findAllCodeBlocks(state)) {
-		if (pos >= block.from && pos <= block.to) return block;
+	const blocks = getCodeBlocks(state);
+	let low = 0;
+	let high = blocks.length - 1;
+	let candidate = -1;
+	while (low <= high) {
+		const mid = (low + high) >> 1;
+		if (blocks[mid].from <= pos) {
+			candidate = mid;
+			low = mid + 1;
+		} else {
+			high = mid - 1;
+		}
 	}
+	if (candidate >= 0 && pos <= blocks[candidate].to) return blocks[candidate];
 	return null;
 }
 
+/** Binary search for the block spanning `lineNumber`. */
 export function findCodeBlockByLine(state: EditorState, lineNumber: number): CodeBlockInfo | null {
-	for (const block of findAllCodeBlocks(state)) {
-		if (lineNumber >= block.startFenceLine && lineNumber <= block.endFenceLine) return block;
+	const blocks = getCodeBlocks(state);
+	let low = 0;
+	let high = blocks.length - 1;
+	let candidate = -1;
+	while (low <= high) {
+		const mid = (low + high) >> 1;
+		if (blocks[mid].startFenceLine <= lineNumber) {
+			candidate = mid;
+			low = mid + 1;
+		} else {
+			high = mid - 1;
+		}
 	}
+	if (candidate >= 0 && lineNumber <= blocks[candidate].endFenceLine) return blocks[candidate];
 	return null;
 }
 
 export function extractCodeContent(state: EditorState, block: CodeBlockInfo): string {
 	if (block.contentFrom >= block.contentTo) return '';
 	return state.doc.sliceString(block.contentFrom, block.contentTo);
+}
+
+/** Build the text that the copy button should write to the clipboard. */
+export function buildCopyText(state: EditorState, block: CodeBlockInfo, mode: CopyMode): string {
+	const code = extractCodeContent(state, block);
+	if (mode === 'code') return code;
+
+	const opening = state.doc.line(block.startFenceLine).text;
+	const closing = block.closed ? `\n${state.doc.line(block.endFenceLine).text}` : '';
+	return `${opening}\n${code}${closing}`;
 }
 
 export function isInCodeBlockContent(state: EditorState, pos: number): boolean {
@@ -121,7 +193,7 @@ export function getLineNumber(state: EditorState, pos: number): number {
 }
 
 export function isEndFenceLine(state: EditorState, lineNumber: number): boolean {
-	return findAllCodeBlocks(state).some((block) => block.endFenceLine === lineNumber);
+	return getCodeBlocks(state).some((block) => block.closed && block.endFenceLine === lineNumber);
 }
 
 export function getContentLineCount(state: EditorState, block: CodeBlockInfo): number {

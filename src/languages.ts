@@ -1,6 +1,22 @@
 import { LANGUAGE_METADATA } from './language-metadata';
 import type { CustomLanguage, LanguageSuggestion, SuggestionMatch } from './types';
 
+/** Local usage counters keyed by lowercased language identifier. */
+export type LanguageUsage = Record<string, number>;
+
+/** Maximum number of rows rendered when the query is empty. */
+export const EMPTY_QUERY_LIMIT = 50;
+
+/** Put recently / frequently used languages first, keeping the rest alphabetical. */
+export function sortByUsage(items: LanguageSuggestion[], usage: LanguageUsage): LanguageSuggestion[] {
+	return [...items].sort((a, b) => {
+		const countA = usage[a.identifier.toLowerCase()] ?? 0;
+		const countB = usage[b.identifier.toLowerCase()] ?? 0;
+		if (countA !== countB) return countB - countA;
+		return a.identifier.localeCompare(b.identifier);
+	});
+}
+
 /** Derive a short badge label from a language identifier. */
 export function computeAbbreviation(identifier: string): string {
 	const value = identifier.trim().toLowerCase();
@@ -111,11 +127,21 @@ export function scoreMatch(query: string, item: LanguageSuggestion): SuggestionM
 	};
 }
 
-export function getMatches(query: string, items: LanguageSuggestion[]): SuggestionMatch[] {
+export function getMatches(
+	query: string,
+	items: LanguageSuggestion[],
+	usage: LanguageUsage = {},
+): SuggestionMatch[] {
 	const matches: SuggestionMatch[] = [];
 	for (const item of items) {
 		const match = scoreMatch(query, item);
 		if (match) matches.push(match);
 	}
-	return matches.sort((a, b) => b.score - a.score);
+	return matches.sort((a, b) => {
+		if (b.score !== a.score) return b.score - a.score;
+		const countA = usage[a.item.identifier.toLowerCase()] ?? 0;
+		const countB = usage[b.item.identifier.toLowerCase()] ?? 0;
+		if (countA !== countB) return countB - countA;
+		return a.item.identifier.localeCompare(b.item.identifier);
+	});
 }

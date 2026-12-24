@@ -10,10 +10,10 @@ import type CodeBlockToolkitPlugin from './main';
 import { COMMON_LANGUAGES } from './common-languages';
 import { isAtFenceTrigger } from './code-blocks';
 import { t } from './i18n';
-import { buildLanguageList, getMatches } from './languages';
+import { buildLanguageList, EMPTY_QUERY_LIMIT, getMatches, sortByUsage } from './languages';
 import type { EditorWithCm, LanguageSuggestion, SuggestionMatch } from './types';
 
-/** Paint matched characters as DOM text nodes — never via innerHTML. */
+/** Paint matched characters as DOM text nodes using Obsidian's element helpers. */
 function renderHighlighted(container: HTMLElement, text: string, highlights: number[]): void {
 	const marked = new Set(highlights);
 	let buffer = '';
@@ -47,7 +47,10 @@ export class LanguageSuggest extends EditorSuggest<SuggestionMatch> {
 	}
 
 	updateSuggestions(): void {
-		this.allSuggestions = buildLanguageList(this.plugin.settings.customLanguages);
+		this.allSuggestions = sortByUsage(
+			buildLanguageList(this.plugin.settings.customLanguages),
+			this.plugin.languageUsage,
+		);
 	}
 
 	onTrigger(cursor: EditorPosition, editor: Editor, _file: TFile | null): EditorSuggestTriggerInfo | null {
@@ -64,13 +67,26 @@ export class LanguageSuggest extends EditorSuggest<SuggestionMatch> {
 	}
 
 	getSuggestions(context: EditorSuggestContext): SuggestionMatch[] {
+		const usage = this.plugin.languageUsage;
 		const query = context.query.trim().toLowerCase();
-		if (query) return getMatches(query, this.allSuggestions);
+		if (query) return getMatches(query, this.allSuggestions, usage).slice(0, EMPTY_QUERY_LIMIT);
 
-		const source = this.plugin.settings.showAllLanguagesByDefault
-			? this.allSuggestions
-			: this.allSuggestions.filter((item) => COMMON_LANGUAGES.has(item.identifier.toLowerCase()));
-		return source.map((item) => ({ item, score: 0, highlights: [] }));
+		let source: LanguageSuggestion[];
+		if (this.plugin.settings.showAllLanguagesByDefault) {
+			source = this.allSuggestions;
+		} else {
+			const seen = new Set<string>();
+			source = [];
+			for (const item of this.allSuggestions) {
+				const key = item.identifier.toLowerCase();
+				const isRecent = (usage[key] ?? 0) > 0;
+				if ((isRecent || COMMON_LANGUAGES.has(key)) && !seen.has(key)) {
+					seen.add(key);
+					source.push(item);
+				}
+			}
+		}
+		return source.slice(0, EMPTY_QUERY_LIMIT).map((item) => ({ item, score: 0, highlights: [] }));
 	}
 
 	renderSuggestion(match: SuggestionMatch, el: HTMLElement): void {
@@ -88,6 +104,7 @@ export class LanguageSuggest extends EditorSuggest<SuggestionMatch> {
 		editor.replaceRange(match.item.identifier, context.start, context.end);
 		const line = editor.getLine(context.start.line);
 		editor.setCursor({ line: context.start.line, ch: line.length });
+		this.plugin.recordLanguageUse(match.item.identifier);
 		this.close();
 	}
 }
