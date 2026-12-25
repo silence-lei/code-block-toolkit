@@ -269,13 +269,13 @@
    but keep the layout so our header widget stays visible. */
 /* 加强选择器确保覆盖 Obsidian/CodeMirror 默认样式 */
 .cm-editor .cm-content .cm-line.cbt-code-block-folded {
-  font-size: 0 !important;
-  color: transparent !important;
-  background-color: var(--background-secondary) !important;
-  border-radius: 6px !important;
-  padding-top: 2px !important;
-  padding-bottom: 12px !important;
-  margin-bottom: 10px !important;
+  font-size: 0;
+  color: transparent;
+  background-color: var(--background-secondary);
+  border-radius: 6px;
+  padding-top: 2px;
+  padding-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 /* Restore font-size inside our widgets */
@@ -293,12 +293,12 @@
 }
 
 /* Folded content / end-fence: collapse to zero height but keep margin space */
-.cbt-folded-content {
-  height: 0 !important;
-  overflow: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  margin-bottom: 4px !important;
+.cm-editor .cm-content .cm-line.cbt-folded-content {
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  margin-bottom: 4px;
 }
 
 /* -----------------------------------------------------------
