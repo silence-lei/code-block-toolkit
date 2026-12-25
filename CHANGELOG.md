@@ -6,8 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [1.0.2] - 2026-12-24
 
-A correctness and performance release addressing the first batch of community
-review findings (checklist items 1–6, 8, 9 and 13).
+A correctness and performance release improving fence parsing, hotkey handling,
+editor decoration updates and the copy experience, and resolving community
+validator findings.
 
 ### Added
 
@@ -36,34 +37,33 @@ review findings (checklist items 1–6, 8, 9 and 13).
   the key binding lives in a CodeMirror `Compartment` and is reconfigured on
   every open Markdown editor without requiring an Obsidian reload. Invalid
   legacy hotkey values fall back to `Mod-a` on load.
-  (checklist #1)
 - **Folded line-count summary now stays in sync** with edits made while a block
   is folded. The header widget carries the line count and compares it in its
   equality check, so find/replace or undo inside a folded block rebuilds the
   header instead of reusing a stale "N lines" label.
-  (checklist #2)
 - **Fence matching follows CommonMark rules**: a closing fence must use the
   same character, be at least as long as the opening fence, and have no info
   string. Shorter fences and fences of another character no longer increment a
   bogus nesting depth, so nested code examples (for example a 3-backtick block
   inside a 4-backtick block) close at the correct line instead of swallowing
   the rest of the document.
-  (checklist #3)
 - **Info strings no longer corrupt the language name**: `python title=app.py`
   now resolves to language `python` with title `app.py`, so the folded header
   and click-to-edit cursor placement work as expected.
-  (checklist #4)
 - **Unclosed fences are no longer discarded**: an opening fence without a
   matching closing fence extends to the end of the document and still gets its
   header, copy button, line numbers and folding controls. The parser stops
   after the first unclosed fence, eliminating repeated scans to EOF.
-  (checklist #5)
 - **Localization leaks removed**: the language label tooltip, copy button
   accessible label, and JSON import success/failure notices now use the same
   English / Simplified Chinese table as the rest of the settings UI.
 - **Batch import accepts Chinese punctuation**: language identifiers can now
   be separated by English or Chinese commas, enumeration commas, semicolons or
   newlines.
+- **Community validator compliance**: moved the clipboard helper's positioning
+  into a CSS class, replaced inline style assignments with selector specificity,
+  removed CSS `!important` overrides, and used Obsidian's `createSpan` /
+  `createDiv` helpers throughout.
 
 ### Performance
 
