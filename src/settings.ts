@@ -1,16 +1,8 @@
-import {
-	App,
-	Modal,
-	Notice,
-	PluginSettingTab,
-	Setting,
-	type SettingDefinitionItem,
-} from 'obsidian';
+import { App, Modal, Notice, PluginSettingTab, Setting } from 'obsidian';
 import type CodeBlockToolkitPlugin from './main';
 import { normalizeHotkey } from './editor/keymap';
 import { currentLocale, t } from './i18n';
-import type { StringKey } from './strings';
-import type { CodeBlockToolkitSettings, CustomLanguage } from './types';
+import type { CodeBlockToolkitSettings, CopyMode, CustomLanguage } from './types';
 
 export const DEFAULT_SETTINGS: CodeBlockToolkitSettings = {
 	showAllLanguagesByDefault: true,
@@ -23,15 +15,6 @@ export const DEFAULT_SETTINGS: CodeBlockToolkitSettings = {
 	copyMode: 'code',
 	customLanguages: [],
 };
-
-/** Keys whose change requires rebuilding editor decorations. */
-const EXTENSION_KEYS = new Set([
-	'showCopyButton',
-	'showLineNumbers',
-	'enableCodeFolding',
-	'clickToEditLanguage',
-	'copyMode',
-]);
 
 /** Obsidian-style confirmation instead of a blocking native dialog. */
 class ResetConfirmationModal extends Modal {
@@ -71,158 +54,95 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 		super(app, plugin);
 	}
 
-	/** Declarative definitions used by Obsidian 1.13.0+ for rendering and settings search. */
-	getSettingDefinitions(): SettingDefinitionItem[] {
-		return [
-			{
-				name: t('settingShowAllLanguages'),
-				desc: t('settingShowAllLanguagesDesc'),
-				control: {
-					type: 'toggle',
-					key: 'showAllLanguagesByDefault',
-					defaultValue: DEFAULT_SETTINGS.showAllLanguagesByDefault,
-				},
-			},
-			{
-				name: t('settingEnableSmartSelect'),
-				desc: t('settingEnableSmartSelectDesc'),
-				control: {
-					type: 'toggle',
-					key: 'enableSmartSelect',
-					defaultValue: DEFAULT_SETTINGS.enableSmartSelect,
-				},
-			},
-			{
-				name: t('settingShowCopyButton'),
-				desc: t('settingShowCopyButtonDesc'),
-				control: {
-					type: 'toggle',
-					key: 'showCopyButton',
-					defaultValue: DEFAULT_SETTINGS.showCopyButton,
-				},
-			},
-			{
-				name: t('settingShowLineNumbers'),
-				desc: t('settingShowLineNumbersDesc'),
-				control: {
-					type: 'toggle',
-					key: 'showLineNumbers',
-					defaultValue: DEFAULT_SETTINGS.showLineNumbers,
-				},
-			},
-			{
-				name: t('settingEnableFolding'),
-				desc: t('settingEnableFoldingDesc'),
-				control: {
-					type: 'toggle',
-					key: 'enableCodeFolding',
-					defaultValue: DEFAULT_SETTINGS.enableCodeFolding,
-				},
-			},
-			{
-				name: t('settingClickToEditLang'),
-				desc: t('settingClickToEditLangDesc'),
-				control: {
-					type: 'toggle',
-					key: 'clickToEditLanguage',
-					defaultValue: DEFAULT_SETTINGS.clickToEditLanguage,
-				},
-			},
-			{
-				name: t('settingSmartSelectHotkey'),
-				desc: t('settingSmartSelectHotkeyDesc'),
-				control: {
-					type: 'text',
-					key: 'smartSelectHotkey',
-					defaultValue: DEFAULT_SETTINGS.smartSelectHotkey,
-					validate: (value: string) =>
-						normalizeHotkey(value) ? '' : t('settingSmartSelectHotkeyInvalid'),
-				},
-			},
-			{
-				name: t('settingCopyMode'),
-				desc: t('settingCopyModeDesc'),
-				control: {
-					type: 'dropdown',
-					key: 'copyMode',
-					defaultValue: DEFAULT_SETTINGS.copyMode,
-					options: {
-						code: t('copyModeCode'),
-						'with-fences': t('copyModeWithFences'),
-					},
-				},
-			},
-			{
-				name: t('customLangTitle'),
-				desc: t('customLangDesc'),
-				render: (_setting, group) => {
-					this.renderCustomLanguages(group.listEl, () => this.update(), false);
-				},
-			},
-		];
-	}
-
-	getControlValue(key: string): unknown {
-		const settings = this.plugin.settings as unknown as Record<string, unknown>;
-		return settings[key];
-	}
-
-	async setControlValue(key: string, value: unknown): Promise<void> {
-		const settings = this.plugin.settings as unknown as Record<string, unknown>;
-		settings[key] = key === 'smartSelectHotkey'
-			? (normalizeHotkey(String(value)) ?? DEFAULT_SETTINGS.smartSelectHotkey)
-			: value;
-		await this.plugin.saveSettings();
-		if (key === 'smartSelectHotkey') {
-			this.plugin.reconfigureSmartSelect();
-		} else if (EXTENSION_KEYS.has(key)) {
-			this.plugin.refreshExtensions();
-		}
-	}
-
-	/** Imperative fallback for Obsidian versions older than 1.13.0. */
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
 
-		const toggleKeys: Array<[keyof CodeBlockToolkitSettings, StringKey, StringKey]> = [
-			['showAllLanguagesByDefault', 'settingShowAllLanguages', 'settingShowAllLanguagesDesc'],
-			['enableSmartSelect', 'settingEnableSmartSelect', 'settingEnableSmartSelectDesc'],
-			['showCopyButton', 'settingShowCopyButton', 'settingShowCopyButtonDesc'],
-			['showLineNumbers', 'settingShowLineNumbers', 'settingShowLineNumbersDesc'],
-			['enableCodeFolding', 'settingEnableFolding', 'settingEnableFoldingDesc'],
-			['clickToEditLanguage', 'settingClickToEditLang', 'settingClickToEditLangDesc'],
-		];
-		for (const [key, nameKey, descKey] of toggleKeys) {
-			new Setting(containerEl)
-				.setName(t(nameKey))
-				.setDesc(t(descKey))
-				.addToggle((toggle) => toggle
-					.setValue(Boolean(this.plugin.settings[key]))
-					.onChange(async (value) => {
-						await this.setControlValue(key, value);
-					}));
-		}
+		new Setting(containerEl)
+			.setName(t('settingShowAllLanguages'))
+			.setDesc(t('settingShowAllLanguagesDesc'))
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.showAllLanguagesByDefault)
+				.onChange(async (value) => {
+					this.plugin.settings.showAllLanguagesByDefault = value;
+					await this.plugin.saveSettings();
+				}));
 
+		new Setting(containerEl)
+			.setName(t('settingEnableSmartSelect'))
+			.setDesc(t('settingEnableSmartSelectDesc'))
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.enableSmartSelect)
+				.onChange(async (value) => {
+					this.plugin.settings.enableSmartSelect = value;
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(containerEl)
+			.setName(t('settingShowCopyButton'))
+			.setDesc(t('settingShowCopyButtonDesc'))
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.showCopyButton)
+				.onChange(async (value) => {
+					this.plugin.settings.showCopyButton = value;
+					await this.plugin.saveSettings();
+					this.plugin.refreshExtensions();
+				}));
+
+		new Setting(containerEl)
+			.setName(t('settingShowLineNumbers'))
+			.setDesc(t('settingShowLineNumbersDesc'))
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.showLineNumbers)
+				.onChange(async (value) => {
+					this.plugin.settings.showLineNumbers = value;
+					await this.plugin.saveSettings();
+					this.plugin.refreshExtensions();
+				}));
+
+		new Setting(containerEl)
+			.setName(t('settingEnableFolding'))
+			.setDesc(t('settingEnableFoldingDesc'))
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.enableCodeFolding)
+				.onChange(async (value) => {
+					this.plugin.settings.enableCodeFolding = value;
+					await this.plugin.saveSettings();
+					this.plugin.refreshExtensions();
+				}));
+
+		new Setting(containerEl)
+			.setName(t('settingClickToEditLang'))
+			.setDesc(t('settingClickToEditLangDesc'))
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.clickToEditLanguage)
+				.onChange(async (value) => {
+					this.plugin.settings.clickToEditLanguage = value;
+					await this.plugin.saveSettings();
+					this.plugin.refreshExtensions();
+				}));
+
+		const hotkeySetting = new Setting(containerEl)
+			.setName(t('settingSmartSelectHotkey'))
+			.setDesc(t('settingSmartSelectHotkeyDesc'));
 		const hotkeyError = containerEl.createDiv({ cls: 'cbt-setting-error' });
 		hotkeyError.setText(t('settingSmartSelectHotkeyInvalid'));
 		hotkeyError.hide();
-		new Setting(containerEl)
-			.setName(t('settingSmartSelectHotkey'))
-			.setDesc(t('settingSmartSelectHotkeyDesc'))
-			.addText((text) => text
-				.setValue(this.plugin.settings.smartSelectHotkey)
-				.onChange((value) => {
-					const normalized = normalizeHotkey(value);
-					if (!normalized) {
-						text.inputEl.addClass('is-invalid');
-						hotkeyError.show();
-						return;
-					}
-					text.inputEl.removeClass('is-invalid');
-					hotkeyError.hide();
-					void this.setControlValue('smartSelectHotkey', normalized);
-				}));
+		hotkeySetting.addText((text) => text
+			.setValue(this.plugin.settings.smartSelectHotkey)
+			.onChange(async (value) => {
+				const normalized = normalizeHotkey(value);
+				if (!normalized) {
+					text.inputEl.addClass('is-invalid');
+					hotkeyError.show();
+					return;
+				}
+				text.inputEl.removeClass('is-invalid');
+				hotkeyError.hide();
+				this.plugin.settings.smartSelectHotkey = normalized;
+				await this.plugin.saveSettings();
+				this.plugin.reconfigureSmartSelect();
+			}));
 
 		new Setting(containerEl)
 			.setName(t('settingCopyMode'))
@@ -231,22 +151,18 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 				.addOption('code', t('copyModeCode'))
 				.addOption('with-fences', t('copyModeWithFences'))
 				.setValue(this.plugin.settings.copyMode)
-				.onChange((value) => {
-					void this.setControlValue('copyMode', value);
+				.onChange(async (value) => {
+					this.plugin.settings.copyMode = value as CopyMode;
+					await this.plugin.saveSettings();
+					this.plugin.refreshExtensions();
 				}));
 
-		this.renderCustomLanguages(containerEl, () => this.display(), true);
+		this.renderCustomLanguages(containerEl);
 	}
 
-	private renderCustomLanguages(
-		containerEl: HTMLElement,
-		refresh: () => void,
-		includeHeading: boolean,
-	): void {
-		if (includeHeading) {
-			new Setting(containerEl).setName(t('customLangTitle')).setHeading();
-			containerEl.createEl('p', { text: t('customLangDesc') });
-		}
+	private renderCustomLanguages(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName(t('customLangTitle')).setHeading();
+		containerEl.createEl('p', { text: t('customLangDesc') });
 
 		const addSection = containerEl.createDiv();
 		let identifier = '';
@@ -280,7 +196,7 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 					});
 					await this.plugin.saveSettings();
 					this.plugin.updateLanguageSuggestions();
-					refresh();
+					this.display();
 				}));
 
 		new Setting(containerEl).setName(t('customLangList')).setHeading();
@@ -306,7 +222,7 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 							.filter((item) => item.identifier !== language.identifier);
 						await this.plugin.saveSettings();
 						this.plugin.updateLanguageSuggestions();
-						refresh();
+						this.display();
 					})();
 				});
 			}
@@ -339,7 +255,7 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 					}
 					await this.plugin.saveSettings();
 					this.plugin.updateLanguageSuggestions();
-					refresh();
+					this.display();
 				}));
 
 		const importExportGroup = containerEl.createDiv({ cls: 'cbt-import-export-group' });
@@ -388,12 +304,12 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 								}
 								await this.plugin.saveSettings();
 								this.plugin.updateLanguageSuggestions();
-								refresh();
-								new Notice(t('importSuccess'));
-							}
-						} catch {
-							new Notice(t('importFailed'));
+								this.display();
+							new Notice(t('importSuccess'));
 						}
+					} catch {
+						new Notice(t('importFailed'));
+					}
 					};
 					input.click();
 				}));
@@ -409,7 +325,7 @@ export class CodeBlockToolkitSettingTab extends PluginSettingTab {
 						this.plugin.settings.customLanguages = [];
 						await this.plugin.saveSettings();
 						this.plugin.updateLanguageSuggestions();
-						refresh();
+						this.display();
 					}).open();
 				}));
 	}
